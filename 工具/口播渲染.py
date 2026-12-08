@@ -115,6 +115,10 @@ def main():
     pixels = 'yuv420p10le' if hdr else 'yuv420p'
     (root/'media.json').write_text(json.dumps(media, ensure_ascii=False, indent=2))
     ass = make_ass(cues, plan.get('subtitle'))
+    label = plan.get('opening_label')
+    if label and label.get('style') == 'location':
+        from 地点标识 import location_events
+        ass += ''.join(location_events(label['text'], font, make_ass([], plan.get('subtitle'))))
     (root/'captions.ass').write_text(ass)
     (root/'captions.srt').write_text(''.join(f'{i}\n{stamp(a, True)} --> {stamp(b, True)}\n{text}\n\n' for i, (a, b, text) in enumerate(cues, 1)))
     filters, inputs = [], []
