@@ -14,14 +14,17 @@
     "minVisiblePerGlyph": 0.73
   },
   "subtitle": {
-    "font": "/System/Library/AssetsV2/com_apple_MobileAsset_Font8/86ba2c91f017a3749571a82f2c6d890ac7ffb2fb.asset/AssetData/PingFang.ttc",
-    "fontIndex": 11,
+    "font": "~/.cache/rocc-edit/SourceHanSerifCN-Heavy.otf",
+    "fontIndex": 0,
     "color": "#FFFFFF",
-    "xOffset": 0.025,
-    "y": 0.78,
-    "size": 0.085,
+    "xOffset": null,
+    "y": 0.7946374045801528,
+    "size": 0.06745237565784598,
     "lineHeight": 1.1,
-    "shadowOpacity": 0.8,
-    "shadowBlur": 8
+    "shadowOpacity": 0.95,
+    "shadowBlur": 6.5038167938931295,
+    "rowGap": 22,
+    "shadowDx": 8.942748091603054,
+    "shadowDy": 6.5038167938931295
   }
 }

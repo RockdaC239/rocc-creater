@@ -164,8 +164,11 @@ async function titlePlacement(layout, style, crop, head, alpha, width) {
 
 function subtitlePaths(text, font, style, crop, title, titleBottom) {
   const minBottomMargin = Math.max(crop.height * 0.035, title.y - crop.top);
-  const x = title.x + Math.round(crop.width * style.xOffset);
-  const maxWidth = crop.left + crop.width * 0.95 - x;
+  const centered = style.xOffset == null;
+  const centerX = crop.left + crop.width / 2;
+  const x = centered ? centerX : title.x + Math.round(crop.width * style.xOffset);
+  const maxWidth = centered ? crop.width * 0.91 : crop.left + crop.width * 0.95 - x;
+  const gap = style.rowGap * crop.width / 1179;
   const groups = text.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
   for (let factor = 1; factor >= 0.59; factor -= 0.05) {
     const size = style.size * crop.width * factor;
@@ -183,15 +186,29 @@ function subtitlePaths(text, font, style, crop, title, titleBottom) {
     }
     if (lines.length > 3 || lines.some(item => item.width * size > maxWidth)) continue;
     const step = size * style.lineHeight;
-    const height = Math.max(...lines.map((item, i) => i * step + (item.top - item.bottom) * size));
+    const lineHeights = lines.map(item => (item.top - item.bottom) * size);
+    let nextTop = 0;
+    const offsets = lineHeights.map((lineHeight, i) => {
+      if (!centered) return i * step;
+      const top = nextTop;
+      nextTop += lineHeight + gap;
+      return top;
+    });
+    const height = Math.max(...lineHeights.map((lineHeight, i) => offsets[i] + lineHeight));
     const low = Math.max(titleBottom + size * 0.5, crop.top + crop.height * 0.69);
     const high = crop.top + crop.height - minBottomMargin - height - 1;
     if (high < low) continue;
     const top = clamp(crop.top + crop.height * style.y - height / 2, low, high);
-    const elements = lines.flatMap((item, i) => paths(item, size, x, top + i * step));
-    return { elements, lines: lines.length, size, x, bottomMargin: crop.top + crop.height - top - height };
+    const rowBounds = lines.map((item, i) => {
+      const width = item.width * size;
+      const left = centered ? centerX - width / 2 : x;
+      const y = top + offsets[i];
+      return [left, y, left + width, y + lineHeights[i]];
+    });
+    const elements = lines.flatMap((item, i) => paths(item, size, ...rowBounds[i].slice(0, 2)));
+    return { elements, lines: lines.length, size, x, rowBounds, bottomMargin: crop.top + crop.height - top - height };
   }
-  throw new Error('副标题在左对齐及底部留白约束下放不下三行，请缩短文案或调小 subtitle.size');
+  throw new Error('副标题在文字区域及底部留白约束下放不下三行，请缩短文案或调小 subtitle.size');
 }
 
 async function portraitLayer(base, alpha, width, height) {
@@ -263,7 +280,8 @@ async function render() {
   setting(style.yOffset, -1, 1, 'title.yOffset');
   setting(style.overlapDepth, 0, 1, 'title.overlapDepth');
   setting(style.minVisiblePerGlyph, 0.5, 0.99, 'title.minVisiblePerGlyph');
-  setting(subStyle.xOffset, 0, 0.25, 'subtitle.xOffset');
+  if (subStyle.xOffset != null) setting(subStyle.xOffset, 0, 0.25, 'subtitle.xOffset');
+  setting(subStyle.rowGap, 0, 100, 'subtitle.rowGap');
   setting(subStyle.y, 0, 1, 'subtitle.y');
   setting(subStyle.lineHeight, 1.1, 2, 'subtitle.lineHeight');
   checkStyle(style, 'title', custom.title?.font ? dirname(configPath) : here);
@@ -272,9 +290,13 @@ async function render() {
   const shadow = { ...reference.shadow, ...custom.shadow };
   setting(shadow.opacity, 0, 1, 'shadow.opacity');
   const subtitleShadow = { ...shadow, opacity: subStyle.shadowOpacity ?? shadow.opacity,
-    std_deviation: subStyle.shadowBlur ?? shadow.std_deviation };
+    std_deviation: subStyle.shadowBlur ?? shadow.std_deviation,
+    dx: subStyle.shadowDx ?? shadow.dx,
+    dy: subStyle.shadowDy ?? shadow.dy };
   setting(subtitleShadow.opacity, 0, 1, 'subtitle.shadowOpacity');
   setting(subtitleShadow.std_deviation, 0.1, 300, 'subtitle.shadowBlur');
+  setting(subtitleShadow.dx, -300, 300, 'subtitle.shadowDx');
+  setting(subtitleShadow.dy, -300, 300, 'subtitle.shadowDy');
   setting(shadow.std_deviation, 0.1, 300, 'shadow.std_deviation');
   setting(shadow.dx, -300, 300, 'shadow.dx');
   setting(shadow.dy, -300, 300, 'shadow.dy');
@@ -381,7 +403,7 @@ async function render() {
     model, maskSource, maskPath, detection, needsMask, ratio, text: { title, subtitle }, sourceSize: { width, height }, crop, preferredCropTop, estimatedHead: head,
     overlap: titleFit.overlap, visibilityPerGlyph: titleFit.visibility, softEdgeFraction: titleFit.softEdge,
     title: { x: titleFit.x, y: titleFit.y, size: titleFit.size, preferredY: titleFit.preferredY, adjusted: titleFit.adjusted },
-    subtitle: { size: subtitleFit.size, lines: subtitleFit.lines, x: subtitleFit.x, bottomMargin: subtitleFit.bottomMargin },
+    subtitle: { size: subtitleFit.size, lines: subtitleFit.lines, x: subtitleFit.x, rowBounds: subtitleFit.rowBounds, bottomMargin: subtitleFit.bottomMargin },
     warnings,
     review: '布局检查通过。请打开预览确认标题语义可读、五官完整、交叠处发丝自然。',
   };

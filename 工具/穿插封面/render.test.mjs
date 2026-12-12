@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
@@ -63,9 +63,8 @@ test('使用现成人像蒙版完成穿插、保留未叠字像素，并导出�
     const subInk = inkRows(small, [255, 255, 255]);
     const split = subInk.findIndex((row, i) => i > 0 && row.y - subInk[i - 1].y > 1);
     assert.ok(split > 0, '副标题保留两行');
-    const titleLeft = Math.min(...titleInk.map(row => row.left));
-    for (const rows of [subInk.slice(0, split), subInk.slice(split)]) {
-      assert.ok(Math.abs(Math.min(...rows.map(row => row.left)) - titleLeft) <= 1, '逐行左齐大标题');
+    for (const [left] of report.subtitle.rowBounds) {
+      assert.equal(left, report.title.x, '显式 xOffset 为零时逐行左齐大标题字形边界');
     }
     const topMargin = titleInk[0].y - report.crop.top;
     const bottomMargin = report.crop.top + h - 1 - subInk.at(-1).y;
@@ -106,7 +105,7 @@ test('无人照片固定标题直接合成，render-only 无需蒙版缓存', as
     const output = join(root, 'out');
     await sharp({ create: { width: 420, height: 560, channels: 3, background: '#204060' } }).png().toFile(input);
     const run = spawnSync(process.execPath, [fileURLToPath(new URL('render.mjs', import.meta.url)), input,
-      '教培新机', '无人照片也能制作封面', output, '--cache-dir', join(root, 'no-cache'), '--render-only'], { encoding: 'utf8' });
+      '教培新机', '无人照片也能制作封面\n字号和阴影跟随模板', output, '--cache-dir', join(root, 'no-cache'), '--render-only'], { encoding: 'utf8' });
     assert.equal(run.status, 0, run.stderr);
     const report = JSON.parse(run.stdout);
     assert.deepEqual(report.detection, []);
@@ -114,6 +113,21 @@ test('无人照片固定标题直接合成，render-only 无需蒙版缓存', as
     assert.equal(report.maskSource, 'skipped');
     assert.equal(report.maskPath, null);
     assert.equal(report.title.y, 36);
+    const [first, second] = report.subtitle.rowBounds;
+    for (const [left, , right] of [first, second]) {
+      assert.ok(Math.abs((left + right) / 2 - 210) < 1e-8);
+    }
+    assert.ok(Math.abs(second[1] - first[3] - 22 * 420 / 1179) < 1e-8);
+    assert.ok(Math.abs((first[1] + second[3]) / 2 - 1249.17 * 560 / 1572) < 1e-8);
+    assert.ok(Math.abs(report.subtitle.size - 79.5263509006004 * 420 / 1179) < 1e-8);
+    const subtitleSvg = await readFile(join(output, 'subtitle.svg'), 'utf8');
+    assert.match(subtitleSvg, /opacity="0\.95"/);
+    const [, blur] = subtitleSvg.match(/stdDeviation="([\d.]+)"/);
+    const [, dx, dy] = subtitleSvg.match(/translate\(([\d.]+) ([\d.]+)\)/);
+    assert.ok(Math.abs(Number(blur) - 4 * 420 / 1179) < 1e-8);
+    assert.ok(Math.abs(Number(dx) - 5.5 * 420 / 1179) < 1e-8);
+    assert.ok(Math.abs(Number(dy) - 4 * 420 / 1179) < 1e-8);
+
     const files = await readdir(output);
     assert.ok(files.includes('cover.png'));
     assert.ok(!files.includes('alpha-mask.png') && !files.includes('portrait.png'));
