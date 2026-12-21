@@ -35,7 +35,7 @@ def location_events(text, font, ass_header):
         raise ValueError('地点标识没有可见字形')
     left, top, right, bottom = bounds
 
-    x, y = 124, 216
+    x, y = 108, 288
     pad_x, pad_y = 18, 14
     width = right - left + 2 * pad_x
     height = bottom - top + 2 * pad_y

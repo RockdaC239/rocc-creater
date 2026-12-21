@@ -6,8 +6,8 @@ import subprocess
 import sys
 import tempfile
 
-from PIL import Image, ImageChops, ImageStat
-from 口播渲染 import timeline
+from PIL import Image, ImageChops, ImageDraw, ImageStat
+from 口播渲染 import timeline, picture_windows, PICTURE_X, PICTURE_Y, PICTURE_SIZE
 
 
 def probe(path):
@@ -20,6 +20,7 @@ def main():
     plan = json.loads(plan_path.read_text())
     output = (root/plan['output']).resolve()
     duration, cues = timeline(plan)
+    pictures = picture_windows(plan)
     data = probe(output)
     video = next(s for s in data['streams'] if s['codec_type'] == 'video')
     audio = next(s for s in data['streams'] if s['codec_type'] == 'audio')
@@ -46,14 +47,30 @@ def main():
         for path, media, time in zip(paths, [root/clip['source'], output], [clip['start']+offset, elapsed+offset]):
             subprocess.run([str(grabber), str(media), str(time), str(path)], check=True)
         images = [Image.open(p).convert('RGB') for p in paths]
+        # 配图属于预期画面修改，色彩抽检仅比较仍可见的原片区域。
+        picture_style = next((style for a, b, _, style in pictures
+                              if a <= elapsed + offset < b), None)
+        if picture_style == 'full_screen':
+            samples.append({'clip': i, 'output_time': elapsed+offset, 'color_difference': None,
+                            'picture_style': picture_style, 'source_color_check': '全屏插图覆盖原片，无法比较原片色彩'})
+            elapsed += clip['end']-clip['start']
+            continue
+        active_picture = picture_style == 'local'
+        mask = None
+        if active_picture:
+            mask = Image.new('L', (1080, 1920), 255)
+            ImageDraw.Draw(mask).rectangle(
+                (PICTURE_X - 4, PICTURE_Y - 4,
+                 PICTURE_X + PICTURE_SIZE + 4, PICTURE_Y + PICTURE_SIZE + 4), fill=0)
         # shortcut: 中央区域均值抽检色偏；复杂运镜或强曝光变化时需增加人工逐帧检查。
-        crops = [im.crop((270, 576, 810, 1248)) for im in images]
-        means = [ImageStat.Stat(im).mean for im in crops]
+        crops = images if active_picture else [im.crop((270, 576, 810, 1248)) for im in images]
+        means = [ImageStat.Stat(im, mask=mask).mean for im in crops]
         delta = max(abs(a-b) for a, b in zip(*means))
         if i == 0:
-            delta = max(ImageStat.Stat(ImageChops.difference(*images)).mean)
+            delta = max(ImageStat.Stat(ImageChops.difference(*images), mask=mask).mean)
         assert delta < (3 if i == 0 else 12), f'第 {i} 个切入点色彩抽检失败：{delta}'
-        samples.append({'clip': i, 'output_time': elapsed+offset, 'color_difference': delta})
+        samples.append({'clip': i, 'output_time': elapsed+offset, 'color_difference': delta,
+                        'picture_region_excluded': active_picture})
         elapsed += clip['end']-clip['start']
     hashes = {s: hashlib.file_digest((root/s).open('rb'), 'sha256').hexdigest() for s in dict.fromkeys(c['source'] for c in plan['clips'])}
     report = {'output': str(output), 'duration': video['duration'], 'subtitles': len(cues), 'decode': '通过', 'color_samples': samples,
