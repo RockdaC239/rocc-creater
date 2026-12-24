@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Voicebox speech",
+    "description": "Connects the local Voicebox speech service for voice discovery, speech synthesis, and transcription.",
+    "detail": "docs/DETAIL.md"
+  }
+}
