@@ -7,7 +7,7 @@ PICTURE_X, PICTURE_Y = 80, 376
 PICTURE_SIZE = 920
 
 
-def picture_windows(plan):
+def picture_windows(plan, *, include_source=False):
     """把配图的原片时间映射到剪接后的时间线；预览可省略未选中的源片。"""
     items = plan.get('picture_overlays', [])
     for item in items:
@@ -27,8 +27,11 @@ def picture_windows(plan):
             start = max(clip['start'], item['start'])
             end = min(clip['end'], item['end'])
             if start < end:
-                windows.append((elapsed + start - clip['start'],
-                                elapsed + end - clip['start'], item['image'], item.get('style', 'local')))
+                window = (elapsed + start - clip['start'], elapsed + end - clip['start'],
+                          item['image'], item.get('style', 'local'))
+                if include_source:
+                    window += (clip['source'], start)
+                windows.append(window)
         elapsed += clip['end'] - clip['start']
     windows.sort()
     for previous, current in zip(windows, windows[1:]):

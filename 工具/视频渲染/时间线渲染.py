@@ -6,6 +6,7 @@ import subprocess
 import sys
 import argparse
 
+from 动态白屏 import add_white_filters, white_windows
 from 字幕 import make_ass, make_srt
 from 配图 import add_picture_filters, picture_windows
 
@@ -47,6 +48,7 @@ def main():
     plan = json.loads(plan_path.read_text())
     duration, cues = timeline(plan)
     pictures = picture_windows(plan)
+    cards = white_windows(plan)
     output = (root / plan['output']).resolve()
     if output.exists():
         raise FileExistsError(f'成片已存在，请使用新版本文件名：{output}')
@@ -84,7 +86,7 @@ def main():
     hdr = transfer == 'arib-std-b67'
     pixels = 'yuv420p10le' if hdr else 'yuv420p'
     (root/'media.json').write_text(json.dumps(media, ensure_ascii=False, indent=2))
-    ass = make_ass(cues, plan.get('subtitle'))
+    ass = make_ass(cues, plan.get('subtitle'), cards)
     label = plan.get('opening_label')
     if label and label.get('style') == 'location':
         from 地点标识 import location_events
@@ -105,9 +107,16 @@ def main():
     fade_duration = min(0.5, max(0.01, duration - 0.15))
     if pictures:
         base = add_picture_filters(root, pictures, filters, inputs, len(sources), hdr)
-        filters.append(f"[{base}]ass=filename=captions.ass:fontsdir='{font.parent}'[captioned]")
     else:
-        filters.append(f"[vcat]scale=1080:1920,format={pixels},ass=filename=captions.ass:fontsdir='{font.parent}'[captioned]")
+        base = 'camera'
+        filters.append(f'[vcat]scale=1080:1920,format={pixels}[camera]')
+    if cards:
+        base = add_white_filters(root, cards, filters, inputs, base, hdr)
+    # 白屏与 ASS 使用相同的毫秒时间基准，避免浮点截断导致切换帧错位。
+    if cards:
+        filters.append(f'[{base}]settb=1/1000[card_time]')
+        base = 'card_time'
+    filters.append(f"[{base}]ass=filename=captions.ass:fontsdir='{font.parent}'[captioned]")
     if hdr and fade_start > 0:
         # 仅对片尾转入 BT.2020 线性 RGB 等比例减光，再恢复 HLG。
         # 正常画面走原有 YUV 路径，避免整片 RGB 往返转换。

@@ -93,6 +93,10 @@ h1{font-size:29px;font-weight:640;letter-spacing:-.035em;margin:0 0 8px}
   .stage-bottom{position:absolute;top:100%;left:0;right:0}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#dynamicWhite{position:absolute;inset:0;background:white;color:black;z-index:3}
+#whiteLogo{position:absolute;left:50%;top:50%;width:36.111%;aspect-ratio:1;object-fit:contain;transform:translate(-50%,-50%)}
+#whiteText{position:absolute;top:77.8125%;width:100%;transform:translateY(-50%);font:bold 6.6667cqw "Songti SC",serif;text-align:center;overflow-wrap:anywhere}
+.field input[type=file]{width:100%;margin-top:6px}
 </style>
 </head>
 <body>
@@ -114,7 +118,7 @@ h1{font-size:29px;font-weight:640;letter-spacing:-.035em;margin:0 0 8px}
 <div class="group-label">观看参考</div>
 <div class="layer-list" id="guide-list"></div>
 <hr class="divider">
-<div class="group-label"><span>画面组件</span><span id="visible-count">3 / 4</span></div>
+<div class="group-label"><span>画面组件</span><span id="visible-count">3 / 5</span></div>
 <div class="layer-list" id="component-list"></div>
 <hr class="divider">
 <div class="group-label">正片画面</div>
@@ -128,6 +132,7 @@ h1{font-size:29px;font-weight:640;letter-spacing:-.035em;margin:0 0 8px}
 <div class="safe-zone"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i></div>
 </div>
 <div class="picture-region" id="picture" aria-label="局部配图最大区域"><div class="picture-region-label">局部配图 · 920 × 920</div><div class="region-message" id="picture-message">配图区域<br>图片完整居中</div><div class="picture-ratio" id="picture-ratio" hidden></div></div>
+<div id="dynamicWhite" hidden><img id="whiteLogo" alt="Logo"><div id="whiteText"></div></div>
 <div class="full-picture" id="fullPicture" aria-label="全屏插图区域" hidden><div class="full-picture-content">全屏插图区域<small>1080 × 1920 · 9:16</small><small>替换正片画面</small></div></div>
 <img class="real-layer real-text" id="caption" src="工具/视频组件预览/assets/caption.png" alt="实际剪辑字幕" onerror="this.classList.add('missing-asset')" onload="this.classList.remove('missing-asset')">
 <img class="real-layer real-text" id="location" src="工具/视频组件预览/assets/location.png" alt="实际地点标识" onerror="this.classList.add('missing-asset')" onload="this.classList.remove('missing-asset')">
@@ -148,6 +153,7 @@ const defaults = {
  location:{visible:true,name:'地点组件',desc:'已确认 · 地点标识',icon:'pin-icon',text:'伊德欣厨业',source:'《不是所有企业都需要AI》',properties:[['左上角','(108, 288) px'],['字体','思源宋体 Heavy'],['字号','72 px / 96%'],['内边距','18 × 14 px'],['黑底不透明度','65%']]},
  caption:{visible:true,name:'字幕组件',desc:'已确认 · 白色对白',icon:'text-icon',text:'瑞士军刀大家都见过吧',source:'《使用AI的三个阶段》',properties:[['中心锚点','(540, 1494) px'],['字体','思源宋体 Heavy'],['字号','72 px / 96%'],['黑色阴影不透明度','45%'],['阴影偏移','(+7.1, +7.1) px'],['阴影模糊','9']]},
  picture:{visible:true,name:'局部配图组件',desc:'等比适配 · 920 × 920',icon:'image-icon',source:'通用剪辑渲染器',properties:[['区域左上角','(80, 376) px'],['最大区域','920 × 920 px'],['图片对齐','水平、垂直居中'],['缩放策略','等比完整显示'],['空白区域','露出正片']]},
+ dynamicWhite:{visible:false,name:'动态白屏',desc:'语音驱动 Logo',icon:'frame-icon',source:'视频渲染 · 动态白屏',properties:[['Logo 最大边长','390–429 px'],['字幕中心','(540, 1494) px']]},
  fullPicture:{visible:false,name:'全屏插图组件',desc:'画面替换 · 9:16',icon:'frame-icon',source:'通用剪辑渲染器',properties:[['区域左上角','(0, 0) px'],['尺寸','1080 × 1920 px'],['画幅','9:16'],['缩放策略','等比居中填满'],['图层','覆盖正片，保留字幕'],['音频','保留口播原声']]}
 };
 let layers=structuredClone(defaults),selected='picture';
@@ -200,17 +206,18 @@ function renderLayers(){
     const row=document.createElement('div');row.className='layer-item'+(id===selected?' selected':'');
     const select=document.createElement('button');select.type='button';select.style.cssText='display:flex;gap:10px;align-items:center;padding:0;border:0;background:transparent;text-align:left;flex:1;min-width:0';
     select.innerHTML='<span class="layer-icon">'+icon(layer.icon)+'</span><span class="layer-info"><span class="layer-title">'+layer.name+'</span><span class="layer-desc">'+layer.desc+'</span></span>';
-    select.addEventListener('click',()=>{selected=id;render()});
+    select.addEventListener('click',()=>{selected=id;if(id==='dynamicWhite'){layer.visible=true;setInspectorExpanded(true)}render()});
     const toggle=document.createElement('button');toggle.type='button';toggle.className='switch';toggle.setAttribute('role','switch');toggle.setAttribute('aria-label',layer.name);toggle.setAttribute('aria-checked',String(layer.visible));
-    toggle.addEventListener('click',()=>{layer.visible=!layer.visible;if(layer.visible&&id==='picture')layers.fullPicture.visible=false;if(layer.visible&&id==='fullPicture')layers.picture.visible=false;selected=id;render()});
+    toggle.addEventListener('click',()=>{layer.visible=!layer.visible;if(id==='dynamicWhite')setInspectorExpanded(layer.visible);else if(layer.visible)layers.dynamicWhite.visible=false;if(layer.visible&&id==='picture')layers.fullPicture.visible=false;if(layer.visible&&id==='fullPicture')layers.picture.visible=false;selected=id;render()});
     row.append(select,toggle);(id==='safe'?guideList:componentList).append(row);
   }
   const count=Object.entries(layers).filter(([id,l])=>id!=='safe'&&l.visible).length;
-  document.getElementById('visible-count').textContent=count+' / 4';
+  document.getElementById('visible-count').textContent=count+' / 5';
   document.getElementById('toggle-all').textContent=Object.values(layers).some(l=>l.visible)?'全部隐藏':'显示常用图层';
 }
 function renderFrame(){
   for(const [id,layer] of Object.entries(layers))document.getElementById(id).hidden=!layer.visible;
+  if(!layers.dynamicWhite.visible)stopSpeech();
   renderGuide();
   renderPictureExample();
 }
@@ -230,10 +237,15 @@ function renderInspector(){
   }
   positions.innerHTML=detailList(layer.properties);
   notes.innerHTML='<div class="source"><strong>样式来源</strong><p>'+layer.source+'</p></div>';
+  if(id==='dynamicWhite'){
+    renderWhite(fields);
+    notes.textContent='上传语音后点击播放，Logo 随音量变化。';
+    return;
+  }
   if(id==='picture'){
     fields.innerHTML=`<div class="safe-stat"><span>局部配图最大区域</span><strong>920 × 920</strong><small>px · 原图任意宽高比</small></div>
     <div class="aspect-picker" aria-label="配图比例示意">${Object.entries(pictureExamples).map(([key,example])=>`<button type="button" data-aspect="${key}" aria-pressed="${key===pictureAspect}">${example.label}</button>`).join('')}</div>`;
-    fields.querySelectorAll('[data-aspect]').forEach(button=>button.onclick=()=>{pictureAspect=button.dataset.aspect;layers.picture.visible=true;layers.fullPicture.visible=false;render()});
+    fields.querySelectorAll('[data-aspect]').forEach(button=>button.onclick=()=>{pictureAspect=button.dataset.aspect;layers.dynamicWhite.visible=false;layers.picture.visible=true;layers.fullPicture.visible=false;render()});
     notes.innerHTML='<p class="note">实图按原宽高比缩放至容器内居中，始终完整显示。未被图片覆盖的区域保留正片。</p>';
     return;
   }
@@ -255,11 +267,70 @@ function renderInspector(){
       const url=URL.createObjectURL(await response.blob());
       if(layers[id]!==layer){URL.revokeObjectURL(url);return}
       if(urls.has(id))URL.revokeObjectURL(urls.get(id));
-      urls.set(id,url);const preview=document.getElementById(id);preview.src=url;await preview.decode();if(layers[id]!==layer)return;updateBounds(id,preview);layer.text=value;layer.visible=true;renderLayers();renderFrame();status.textContent='已使用实际剪辑渲染器更新';
+      urls.set(id,url);const preview=document.getElementById(id);preview.src=url;await preview.decode();if(layers[id]!==layer)return;updateBounds(id,preview);layer.text=value;layers.dynamicWhite.visible=false;layer.visible=true;renderLayers();renderFrame();status.textContent='已使用实际剪辑渲染器更新';
     }catch(error){status.textContent=error.message}
     finally{button.disabled=false}
   });
 }
+const whiteLogo=document.getElementById('whiteLogo'),whiteText=document.getElementById('whiteText');
+let logoUrl, speech, player, context, animation;
+function stopSpeech(){
+  cancelAnimationFrame(animation);
+  if(player){player.onended=null;player.stop();player=null}
+  whiteLogo.style.width='';
+}
+function resetWhite(){
+  stopSpeech();
+  if(logoUrl)URL.revokeObjectURL(logoUrl);
+  logoUrl=null;speech=null;
+  whiteLogo.src='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="black" stroke-width="5"/><path d="M25 50h50 M50 25v50" stroke="black" stroke-width="5"/></svg>');
+  whiteText.textContent='你怎么看？';
+}
+function renderWhite(fields){
+  fields.innerHTML='<label class="field">Logo<input type="file" accept="image/*"></label><label class="field">字幕<input type="text" maxlength="22"></label><label class="field">语音<input type="file" accept="audio/*"></label><button class="btn">播放语音</button><p class="status" role="status"></p>';
+  const [logo,caption,audio]=fields.querySelectorAll('input');
+  const button=fields.querySelector('button'),status=fields.querySelector('p');
+  caption.value=whiteText.textContent;
+  caption.oninput=()=>whiteText.textContent=caption.value;
+  logo.onchange=()=>{
+    if(!logo.files.length)return;
+    if(logoUrl)URL.revokeObjectURL(logoUrl);
+    whiteLogo.src=logoUrl=URL.createObjectURL(logo.files[0]);
+  };
+  audio.onchange=()=>{stopSpeech();speech=audio.files[0];status.textContent=speech?.name||''};
+  button.onclick=async()=>{
+    stopSpeech();
+    if(!speech){status.textContent='请先选择语音文件';return}
+    const file=speech;
+    try{
+      context??=new AudioContext({sampleRate:48000});
+      await context.resume();
+      const buffer=await context.decodeAudioData(await file.arrayBuffer());
+      if(file!==speech||!layers.dynamicWhite.visible)return;
+      stopSpeech();
+      player=context.createBufferSource();player.buffer=buffer;player.connect(context.destination);
+      player.onended=stopSpeech;
+      const start=context.currentTime, samples=buffer.getChannelData(0);
+      if(buffer.numberOfChannels===2){
+        const right=buffer.getChannelData(1);
+        for(let i=0;i<samples.length;i++)samples[i]=(samples[i]+right[i])/2;
+      }
+      let level=0,frame=0;
+      function update(){
+        while(frame<=Math.floor((context.currentTime-start)*30)){
+          let sum=0;
+          for(const value of samples.subarray(frame*1600,(frame+1)*1600))sum+=value*value;
+          level=Math.max(Math.min(1,Math.sqrt(sum/1600)/0.15),level*0.8);
+          frame++;
+        }
+        whiteLogo.style.width=(390+39*level)/1080*100+'%';
+        animation=requestAnimationFrame(update);
+      }
+      player.start();update();
+    }catch{status.textContent='无法读取语音，请选择 WAV 或 MP3 文件'}
+  };
+}
+resetWhite();
 function render(){renderLayers();renderFrame();renderInspector()}
 function setInspectorExpanded(expanded){
   document.getElementById('inspector-content').hidden=!expanded;
@@ -267,8 +338,9 @@ function setInspectorExpanded(expanded){
   document.getElementById('detail-label').textContent=expanded?'收起详情':'查看详情';
 }
 document.getElementById('detail-toggle').onclick=()=>setInspectorExpanded(document.getElementById('inspector-content').hidden);
-document.getElementById('toggle-all').onclick=()=>{const show=!Object.values(layers).some(l=>l.visible);Object.values(layers).forEach(l=>l.visible=show);if(show)layers.fullPicture.visible=false;render()};
+document.getElementById('toggle-all').onclick=()=>{const show=!Object.values(layers).some(l=>l.visible);Object.values(layers).forEach(l=>l.visible=show);if(show){layers.fullPicture.visible=false;layers.dynamicWhite.visible=false;}render()};
 document.getElementById('reset').onclick=()=>{
+  resetWhite();
   layers=structuredClone(defaults);selected='picture';pictureAspect='region';setInspectorExpanded(false);Object.assign(layerBounds,structuredClone(presetBounds));
   if(imageUrl){URL.revokeObjectURL(imageUrl);imageUrl=null;document.getElementById('frame-image').src='工具/视频组件预览/assets/source-frame.jpg';imageInput.value=''}
   for(const [id,url] of urls){URL.revokeObjectURL(url);document.getElementById(id).src='工具/视频组件预览/assets/'+id+'.png'}urls.clear();render();

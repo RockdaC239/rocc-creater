@@ -8,7 +8,7 @@ def stamp(t, srt=False):
     return f'{n // (3600*rate):02}:{n // (60*rate) % 60:02}:{n // rate % 60:02}{"," if srt else "."}{n % rate:0{3 if srt else 2}}'
 
 
-def make_ass(cues, style=None):
+def make_ass(cues, style=None, white_windows=()):
     style = {'font_size': 72, 'scale_y': 96, 'x': 540, 'y': 1494} | (style or {})
     limits = {'font_size': (1, 200), 'scale_y': (20, 200), 'x': (0, 1080), 'y': (0, 1920)}
     if set(style) != set(limits) or any(not math.isfinite(style[k]) or not a <= style[k] <= b for k, (a, b) in limits.items()):
@@ -31,8 +31,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     x, y = style['x'], style['y']
     # shortcut: 字身按参考片像素校准；阴影滑块无通用像素定义，仍为视觉近似。
     for a, b, text in cues:
-        ass += f'Dialogue: 0,{stamp(a)},{stamp(b)},Default,,0,0,0,,{{\\pos({x+7.1},{y+7.1})\\c&H000000&\\alpha&H8C&\\blur9}}{text}\n'
-        ass += f'Dialogue: 1,{stamp(a)},{stamp(b)},Default,,0,0,0,,{{\\pos({x},{y})}}{text}\n'
+        cuts = sorted({a, b} | {t for window in white_windows for t in window[:2] if a < t < b})
+        for left, right in zip(cuts, cuts[1:]):
+            if any(start <= left < end for start, end, *_ in white_windows):
+                ass += f'Dialogue: 1,{stamp(left)},{stamp(right)},Default,,0,0,0,,{{\\pos({x},{y})\\c&H000000&}}{text}\n'
+                continue
+            ass += f'Dialogue: 0,{stamp(left)},{stamp(right)},Default,,0,0,0,,{{\\pos({x+7.1},{y+7.1})\\c&H000000&\\alpha&H8C&\\blur9}}{text}\n'
+            ass += f'Dialogue: 1,{stamp(left)},{stamp(right)},Default,,0,0,0,,{{\\pos({x},{y})}}{text}\n'
     return ass
 
 
