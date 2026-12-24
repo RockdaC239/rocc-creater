@@ -224,12 +224,30 @@ def main():
     chain = ''.join(f'[v{i}][a{i}]' for i in range(len(plan['clips'])))
     filters += [f'{chain}concat=n={len(plan["clips"])}:v=1:a=1[vcat][acat]']
     # 直接合成原片，保留 HLG/SDR 色彩解释；不预转整段素材，不做隐式 tone-map。
+    fade_start = max(0, duration - 0.65)
+    fade_duration = min(0.5, max(0.01, duration - 0.15))
     if pictures:
         base = add_picture_filters(root, pictures, filters, inputs, len(sources), hdr)
         filters.append(f"[{base}]ass=filename=captions.ass:fontsdir='{font.parent}'[captioned]")
     else:
         filters.append(f"[vcat]scale=1080:1920,format={pixels},ass=filename=captions.ass:fontsdir='{font.parent}'[captioned]")
-    filters.append(f'[captioned]fade=t=out:st={duration-0.5}:d=0.5[vout]')
+    if hdr and fade_start > 0:
+        # 仅对片尾转入 BT.2020 线性 RGB 等比例减光，再恢复 HLG。
+        # 正常画面走原有 YUV 路径，避免整片 RGB 往返转换。
+        filters += [
+            '[captioned]split=2[body][ending]',
+            f'[body]trim=end={fade_start}[body_done]',
+            f'[ending]trim=start={fade_start},setpts=PTS-STARTPTS,'
+            'zscale=matrixin=bt2020nc:transferin=arib-std-b67:primariesin=bt2020:'
+            'rangein=limited:transfer=linear:npl=1000,format=gbrp16le,'
+            f'fade=t=out:st=0:d={fade_duration},'
+            'zscale=transferin=linear:primariesin=bt2020:transfer=arib-std-b67:'
+            'matrix=bt2020nc:primaries=bt2020:range=limited:npl=1000,'
+            f'format={pixels}[ending_done]',
+            '[body_done][ending_done]concat=n=2:v=1:a=0[vout]'
+        ]
+    else:
+        filters.append(f'[captioned]fade=t=out:st={fade_start}:d={fade_duration}[vout]')
     filters.append(f'[acat]afade=t=out:st={max(0, duration-0.12)}:d=0.12[aout]')
     (root/'render.ffgraph').write_text(';\n'.join(filters))
     output.parent.mkdir(parents=True, exist_ok=True)

@@ -36,6 +36,15 @@ def main():
     if video['color_transfer'] == 'arib-std-b67':
         assert video['codec_name'] == 'hevc' and '10' in video['pix_fmt'], 'HDR 必须使用 10 位 HEVC'
     subprocess.run(['ffmpeg', '-v', 'error', '-xerror', '-i', str(output), '-f', 'null', '-'], check=True)
+    # 完整解码尾部，以实际最后一帧检查渐隐是否到达纯黑。
+    tail = subprocess.check_output([
+        'ffmpeg', '-v', 'error', '-sseof', '-0.3', '-i', str(output),
+        '-an', '-fps_mode', 'passthrough', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'
+    ])
+    frame_bytes = video['width'] * video['height'] * 3
+    assert len(tail) >= frame_bytes and len(tail) % frame_bytes == 0, '无法提取完整片尾帧'
+    last_frame_peak = max(tail[-frame_bytes:])
+    assert last_frame_peak == 0, f'片尾最后一帧未完全黑屏：RGB 最大值 {last_frame_peak}'
     folder = Path(tempfile.mkdtemp(prefix='核验-', dir=root))
     grabber = Path.home()/'.cache/rocc-edit/原生抽帧'
     if not grabber.exists():
@@ -74,7 +83,7 @@ def main():
                         'picture_region_excluded': active_picture})
         elapsed += clip['end']-clip['start']
     hashes = {s: hashlib.file_digest((root/s).open('rb'), 'sha256').hexdigest() for s in dict.fromkeys(c['source'] for c in plan['clips'])}
-    report = {'output': str(output), 'duration': video['duration'], 'subtitles': len(cues), 'decode': '通过', 'color_samples': samples,
+    report = {'output': str(output), 'duration': video['duration'], 'subtitles': len(cues), 'decode': '通过', 'last_frame_rgb_peak': last_frame_peak, 'color_samples': samples,
               'source_sha256': hashes, 'limits': '抽检通过不等于逐帧一致；未完整听审，未验证发布平台 HDR 兼容性；不保留 Dolby Vision 动态元数据'}
     (folder/'报告.json').write_text(json.dumps(report, ensure_ascii=False, indent=2))
     print(f'核验通过：{folder / "报告.json"}')
