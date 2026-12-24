@@ -16,7 +16,7 @@ ASSETS = ROOT / 'assets'
 FONT = Path.home() / '.cache/rocc-edit/SourceHanSerifCN-Heavy.otf'
 PROJECT = REPO / '内容项目/2026-12-16_使用AI的三个阶段'
 sys.path.insert(0, str(ROOT.parent / '视频渲染'))
-from 时间线渲染 import make_ass
+from 字幕 import make_ass
 from 地点标识 import location_events
 
 DEFAULTS = {'location': '伊德欣厨业', 'caption': '瑞士军刀大家都见过吧'}

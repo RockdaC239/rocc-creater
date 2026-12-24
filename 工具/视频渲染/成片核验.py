@@ -7,7 +7,8 @@ import sys
 import tempfile
 
 from PIL import Image, ImageChops, ImageDraw, ImageStat
-from 时间线渲染 import timeline, picture_windows, PICTURE_X, PICTURE_Y, PICTURE_SIZE
+from 时间线渲染 import timeline
+from 配图 import PICTURE_SIZE, PICTURE_X, PICTURE_Y, picture_windows
 
 
 def probe(path):

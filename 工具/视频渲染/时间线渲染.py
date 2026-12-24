@@ -6,6 +6,9 @@ import subprocess
 import sys
 import argparse
 
+from 字幕 import make_ass, make_srt
+from 配图 import add_picture_filters, picture_windows
+
 
 def timeline(plan):
     elapsed, cues = 0, []
@@ -31,132 +34,6 @@ def timeline(plan):
         if i and a < cues[i - 1][1] - 0.001:
             raise ValueError('字幕时间重叠')
     return elapsed, cues
-
-
-
-# 已确认的局部配图最大容器（1080×1920 口播画布）。
-PICTURE_X, PICTURE_Y = 80, 376
-PICTURE_SIZE = 920
-
-
-def picture_windows(plan):
-    """把配图的原片时间映射到剪接后的时间线；预览可省略未选中的源片。"""
-    items = plan.get('picture_overlays', [])
-    for item in items:
-        start, end = item['start'], item['end']
-        if not all(math.isfinite(value) for value in (start, end)) or not 0 <= start < end:
-            raise ValueError('无效的配图时间')
-        if not item['source'] or not item['image']:
-            raise ValueError('配图须指定原片和图片路径')
-        if item.get('style', 'local') not in ('local', 'full_screen'):
-            raise ValueError('配图 style 须为 local 或 full_screen')
-
-    elapsed, windows = 0, []
-    for clip in plan['clips']:
-        for item in items:
-            if item['source'] != clip['source']:
-                continue
-            start = max(clip['start'], item['start'])
-            end = min(clip['end'], item['end'])
-            if start < end:
-                windows.append((elapsed + start - clip['start'],
-                                elapsed + end - clip['start'], item['image'], item.get('style', 'local')))
-        elapsed += clip['end'] - clip['start']
-    windows.sort()
-    for previous, current in zip(windows, windows[1:]):
-        if current[0] < previous[1] - 1e-6:
-            raise ValueError('同一时间只能显示一张配图')
-    return windows
-
-
-
-def prepare_picture(image, style):
-    """返回实际合成图像和左上角。局部等比完整显示，全屏居中填满画幅。"""
-    from PIL import Image, ImageOps
-
-    image = ImageOps.exif_transpose(image).convert('RGB')
-    if style == 'full_screen':
-        return ImageOps.fit(image, (1080, 1920), Image.Resampling.LANCZOS), 0, 0
-    scale = min(PICTURE_SIZE / image.width, PICTURE_SIZE / image.height)
-    # YUV420 的边长和叠加坐标取偶数；误差不超过一个像素。
-    width, height = (max(2, min(PICTURE_SIZE, round(value * scale / 2) * 2))
-                     for value in image.size)
-    x = (PICTURE_X + (PICTURE_SIZE - width) // 2) // 2 * 2
-    y = (PICTURE_Y + (PICTURE_SIZE - height) // 2) // 2 * 2
-    return image.resize((width, height), Image.Resampling.LANCZOS), x, y
-
-
-def add_picture_filters(root, windows, filters, inputs, input_count, hdr):
-    """使用配图组件合成正片或全屏插图，再统一叠加字幕。"""
-    from PIL import Image
-
-    pixels = 'yuv420p10le' if hdr else 'yuv420p'
-    overlay_format = 'yuv420p10' if hdr else 'yuv420'
-    color_filter = (
-        'zscale=pin=709:tin=iec61966-2-1:min=gbr:rin=full:'
-        'p=2020:t=arib-std-b67:m=2020_ncl:r=limited:npl=203'
-        if hdr else
-        'zscale=pin=709:tin=iec61966-2-1:min=gbr:rin=full:'
-        'p=709:t=709:m=709:r=limited'
-    )
-    asset_dir = root / '配图'
-    asset_dir.mkdir(exist_ok=True)
-    filters.append(f'[vcat]scale=1080:1920,format={pixels}[camera]')
-    previous = 'camera'
-    by_image = {}
-    for start, end, image, style in windows:
-        by_image.setdefault((image, style), []).append((start, end))
-    for index, ((image, style), spans) in enumerate(by_image.items(), start=input_count):
-        source = (root / image).resolve()
-        png = asset_dir / f'picture-{index}.png'
-        if source == png.resolve():
-            raise ValueError('配图原件不能使用渲染缓存路径')
-        with Image.open(source) as im:
-            prepared, x, y = prepare_picture(im, style)
-            prepared.save(png)
-        inputs.extend(['-i', str(png)])
-        when = '+'.join(f'gte(t,{start:.6f})*lt(t,{end:.6f})' for start, end in spans)
-        filters.extend([
-            f'[{index}:v]format=gbrp16le,{color_filter},format={pixels}[image{index}]',
-            f"[{previous}][image{index}]overlay=x={x}:y={y}:"
-            f"format={overlay_format}:repeatlast=1:enable='{when}'[mix{index}]",
-        ])
-        previous = f'mix{index}'
-    return previous
-
-
-def stamp(t, srt=False):
-    n = round(t * (1000 if srt else 100))
-    rate = 1000 if srt else 100
-    return f'{n // (3600*rate):02}:{n // (60*rate) % 60:02}:{n // rate % 60:02}{"," if srt else "."}{n % rate:0{3 if srt else 2}}'
-
-
-def make_ass(cues, style=None):
-    style = {'font_size': 72, 'scale_y': 96, 'x': 540, 'y': 1494} | (style or {})
-    limits = {'font_size': (1, 200), 'scale_y': (20, 200), 'x': (0, 1080), 'y': (0, 1920)}
-    if set(style) != set(limits) or any(not math.isfinite(style[k]) or not a <= style[k] <= b for k, (a, b) in limits.items()):
-        raise ValueError('无效字幕样式参数')
-    ass = '''[Script Info]
-ScriptType: v4.00+
-PlayResX: 1080
-PlayResY: 1920
-WrapStyle: 2
-ScaledBorderAndShadow: yes
-
-[V4+ Styles]
-Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,SourceHanSerifCN-Heavy,72,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,96,0,0,1,0,0,5,50,50,0,1
-
-[Events]
-Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-'''
-    ass = ass.replace('SourceHanSerifCN-Heavy,72,', f'SourceHanSerifCN-Heavy,{style["font_size"]},').replace('100,96,', f'100,{style["scale_y"]},')
-    x, y = style['x'], style['y']
-    # shortcut: 字身按参考片像素校准；阴影滑块无通用像素定义，仍为视觉近似。
-    for a, b, text in cues:
-        ass += f'Dialogue: 0,{stamp(a)},{stamp(b)},Default,,0,0,0,,{{\\pos({x+7.1},{y+7.1})\\c&H000000&\\alpha&H8C&\\blur9}}{text}\n'
-        ass += f'Dialogue: 1,{stamp(a)},{stamp(b)},Default,,0,0,0,,{{\\pos({x},{y})}}{text}\n'
-    return ass
 
 
 def main():
@@ -213,7 +90,7 @@ def main():
         from 地点标识 import location_events
         ass += ''.join(location_events(label['text'], font, make_ass([], plan.get('subtitle'))))
     (root/'captions.ass').write_text(ass)
-    (root/'captions.srt').write_text(''.join(f'{i}\n{stamp(a, True)} --> {stamp(b, True)}\n{text}\n\n' for i, (a, b, text) in enumerate(cues, 1)))
+    (root/'captions.srt').write_text(make_srt(cues))
     filters, inputs = [], []
     for source in sources:
         inputs += ['-i', str(root/source)]
