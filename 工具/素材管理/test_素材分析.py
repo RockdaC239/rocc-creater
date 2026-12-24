@@ -10,6 +10,15 @@ import 素材分析 as tool
 
 
 class MaterialAnalysisTest(unittest.TestCase):
+    def test_speaker_mapping_preserves_overlap_and_unknown(self):
+        turns = [{'start_ms': 0, 'end_ms': 1000, 'speaker': 'A'},
+                 {'start_ms': 900, 'end_ms': 1500, 'speaker': 'B'}]
+        phrases = [{'start_ms': a, 'end_ms': b} for a, b in [(0, 900), (900, 1000), (1000, 1500), (1500, 1700)]]
+        rows = tool.speaker_lines(phrases, turns)
+        self.assertEqual([r['speaker'] for r in rows], ['A', '讲话者待核验', 'B', '讲话者待核验'])
+        self.assertEqual(rows[1]['candidates'], ['A', 'B'])
+        self.assertEqual(rows[-1]['candidates'], [])
+
     def test_vad_gap_partition_keeps_borderline_pause(self):
         vad = tool.parse_vad('Detected 3 speech segments:\n'
                              'Speech segment 0: start = 100.00, end = 200.00\n'

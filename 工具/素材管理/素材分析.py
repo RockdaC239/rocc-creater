@@ -420,6 +420,49 @@ def log_run(out, operation, resources, started):
         f.write(json.dumps(data, ensure_ascii=False) + '\n')
 
 
+def speaker_lines(sentences, turns):
+    lines = []
+    for row in sentences:
+        labels = sorted({turn['speaker'] for turn in turns
+                         if turn['start_ms'] < row['end_ms'] and turn['end_ms'] > row['start_ms']})
+        speaker = labels[0] if len(labels) == 1 else '讲话者待核验'
+        lines.append({**row, 'speaker': speaker, 'candidates': labels})
+    return lines
+
+
+def local_speech(record, source, out, args):
+    with locked(out):
+        base = read_json(out / '证据.json')
+        if checked_source(record, source) != base['sha256'] or not base['wav']:
+            raise ValueError('需要与原片匹配的音轨，请先执行 prepare')
+        wav = out.parent.parent / base['wav']
+        home = CACHE_HOME / 'speech'
+        worker = Path(__file__).with_name('语音模型.py')
+        speakers = args.command == 'speakers'
+        model = home / ('community-1' if speakers else 'qwen')
+        if speakers and not (model / 'config.yaml').is_file():
+            raise ValueError('缺少 Community-1 权重。请先完成 Hugging Face 授权与本地下载')
+        if not speakers and not (model / 'model.safetensors').is_file():
+            raise ValueError('缺少 Qwen3-ASR 本地权重')
+        files = [file_identity(path) for path in sorted(model.rglob('*'))
+                 if path.is_file() and '.cache' not in path.parts]
+        config = [file_identity(worker), files]
+        resources = []
+        start = time.monotonic()
+        name = '说话人分离' if speakers else 'Qwen转写'
+        result = stage(out, name, config, file_identity(wav), ['结果.json'],
+                       lambda dest: invoke([home / 'bin/python', worker, args.command, model, wav,
+                                            dest / '结果.json'], dest), resources)
+        rows = read_json(result / '结果.json')
+        output = result / '结果.json'
+        if speakers:
+            output = result / f"说话人时间线-{base['source_key']}.json"
+            save_json(output, {'id': record['id'], 'source_key': base['source_key'], 'turns': rows,
+                               'speech': speaker_lines(base['asr_suggestions'], rows)})
+        log_run(out, name, resources, start)
+        return {'id': record['id'], 'output': str(output), 'cache_reused': resources[0]['cache_hit']}
+
+
 def supplement(record, source, out, args):
     start = time.monotonic()
     with locked(out):
@@ -599,10 +642,14 @@ def main():
     render_cmd = commands.add_parser('render', help='生成故事板并输出导演层 Markdown')
     render_cmd.add_argument('--mode', choices=['local', 'notion'], default='local')
     render_cmd.add_argument('--attachments', type=Path, help='素材 ID 到 Notion file-upload 引用的 JSON')
-    for sub in (prepare_cmd, supplement_cmd, render_cmd):
+    qwen_cmd = commands.add_parser('qwen', help='用 Qwen3-ASR 单独转写已有音轨')
+    speakers_cmd = commands.add_parser('speakers', help='仅对指定素材运行说话人分离')
+    for sub in (prepare_cmd, supplement_cmd, render_cmd, qwen_cmd, speakers_cmd):
         sub.add_argument('manifest', type=Path)
         sub.add_argument('--id', action='append', default=[], help='仅处理指定素材，可重复')
     args = parser.parse_args()
+    if args.command in ('qwen', 'speakers') and not args.id:
+        parser.error('请用 --id 指定素材')
     if (args.command == 'supplement' or (args.command == 'prepare' and args.at)) and len(args.id) != 1:
         parser.error('局部补查或补抽帧须指定单条素材')
     if args.command == 'supplement' and not 0 < args.threshold < 1:
@@ -626,13 +673,18 @@ def main():
             content = ['\n\n'.join([f'## {cell(event)}', *sections]) for event, sections in events.items()]
             print('\n\n'.join([intro, *content]))
         else:
-            for name in ('asr_model', 'vad_model'):
-                setattr(args, name, getattr(args, name).expanduser().resolve())
+            if args.command in ('prepare', 'supplement'):
+                for name in ('asr_model', 'vad_model'):
+                    setattr(args, name, getattr(args, name).expanduser().resolve())
             results, failures = [], []
             for batch, record, source, out in selected:
                 try:
-                    result = (prepare(batch, record, source, out, args) if args.command == 'prepare'
-                              else supplement(record, source, out, args))
+                    if args.command == 'prepare':
+                        result = prepare(batch, record, source, out, args)
+                    elif args.command == 'supplement':
+                        result = supplement(record, source, out, args)
+                    else:
+                        result = local_speech(record, source, out, args)
                     results.append(result)
                 except (OSError, ValueError, InvalidOperation, KeyError, TypeError) as error:
                     failures.append(f'{record["id"]}：{error}')
