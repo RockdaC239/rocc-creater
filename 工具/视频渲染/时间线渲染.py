@@ -1,4 +1,4 @@
-"""按 JSON 清单剪接 HDR 口播、重算字幕并导出审片版；原件只读。"""
+"""按 JSON 时间线剪接 HDR 视频、重算字幕并导出审片版；原件只读。"""
 import json
 import math
 from pathlib import Path

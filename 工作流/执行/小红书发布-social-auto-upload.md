@@ -8,7 +8,7 @@
 - 已安装的持久目录：`/Users/rocc/.local/share/rocc-creater/publishing/social-auto-upload`。不要再引用旧 `/tmp/rocc-social-auto-upload-20261101`，不要每次重装。
 - Python：该目录 `.venv/bin/python`（3.12），另安装标准 `playwright==1.58.0`；浏览器使用标准 Playwright + 本机 Chrome，禁止恢复 Patchright、stealth 注入或签名服务。
 - 复用会话：`/Users/rocc/.local/share/rocc-creater/publishing/sessions/xiaohongshu_rocc.json`，权限 0600，不输出内容、不提交仓库。工具旧账号副本在持久目录 `cookies/xiaohongshu_rocc.json`。
-- 仓库内可复现补丁：[小红书隔离适配](../../工具/发布适配/social-auto-upload-小红书测试.patch)，用 `git apply --unidiff-zero <补丁路径>` 应用于上面的固定上游版本；补丁本身不包含本轮交互补充的封面/权限/发布按钮新定位，仍需执行下述步骤。
+- 仓库内可复现补丁：[小红书隔离适配](../../工具/集成/发布适配/social-auto-upload-小红书测试.patch)，用 `git apply --unidiff-zero <补丁路径>` 应用于上面的固定上游版本；补丁本身不包含本轮交互补充的封面/权限/发布按钮新定位，仍需执行下述步骤。
 - 本机补丁副本：`/Users/rocc/.local/share/rocc-creater/publishing/小红书测试适配.patch`。该补丁移除反检测及自动发布循环，使 `XiaoHongShuVideo.upload(playwright)` 返回停在提交前的 Page；不是原版 CLI 开箱支持私密。
 
 ## 输入与授权

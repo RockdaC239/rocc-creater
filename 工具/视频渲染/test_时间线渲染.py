@@ -3,7 +3,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from 口播渲染 import timeline, make_ass, picture_windows, prepare_picture
+from 时间线渲染 import timeline, make_ass, picture_windows, prepare_picture
 
 
 class TimelineTest(unittest.TestCase):

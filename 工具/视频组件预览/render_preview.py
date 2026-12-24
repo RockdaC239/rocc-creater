@@ -11,10 +11,12 @@ from PIL import Image, ImageCms, ImageChops
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parents[1]
+PAGE = REPO / '视频组件预览.html'
+ASSETS = ROOT / 'assets'
 FONT = Path.home() / '.cache/rocc-edit/SourceHanSerifCN-Heavy.otf'
 PROJECT = REPO / '内容项目/2026-12-16_使用AI的三个阶段'
-sys.path.insert(0, str(REPO / '工具'))
-from 口播渲染 import make_ass
+sys.path.insert(0, str(ROOT.parent / '视频渲染'))
+from 时间线渲染 import make_ass
 from 地点标识 import location_events
 
 DEFAULTS = {'location': '伊德欣厨业', 'caption': '瑞士军刀大家都见过吧'}
@@ -66,8 +68,7 @@ def render_overlay(kind, text):
 
 
 def build():
-    assets = ROOT / 'assets'
-    assets.mkdir(exist_ok=True)
+    ASSETS.mkdir(exist_ok=True)
     grab = Path.home() / '.cache/rocc-edit/原生抽帧'
     with TemporaryDirectory() as tmp:
         folder = Path(tmp)
@@ -79,17 +80,27 @@ def build():
                     image, ImageCms.ImageCmsProfile(BytesIO(profile)),
                     ImageCms.createProfile('sRGB'), outputMode='RGB')
             image.resize((1080, 1920), Image.Resampling.LANCZOS).save(
-                assets / 'source-frame.jpg', quality=95)
+                ASSETS / 'source-frame.jpg', quality=95)
     for kind, text in DEFAULTS.items():
-        (assets / f'{kind}.png').write_bytes(render_overlay(kind, text))
+        (ASSETS / f'{kind}.png').write_bytes(render_overlay(kind, text))
 
 
 def serve(port):
     import json
     from functools import partial
     from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+    from urllib.parse import quote, urlsplit
 
     class Handler(SimpleHTTPRequestHandler):
+        def send_head(self):
+            if urlsplit(self.path).path == '/':
+                self.path = '/' + quote(PAGE.name)
+            target = Path(self.translate_path(self.path)).resolve()
+            if target != PAGE and not (target.is_relative_to(ASSETS) and target.is_file()):
+                self.send_error(404)
+                return None
+            return super().send_head()
+
         def do_POST(self):
             if self.path != '/api/overlay':
                 self.send_error(404)
@@ -108,7 +119,7 @@ def serve(port):
             except (ValueError, KeyError, TypeError, subprocess.CalledProcessError) as error:
                 self.send_error(400, str(error).encode('ascii', 'replace').decode())
 
-    handler = partial(Handler, directory=str(ROOT))
+    handler = partial(Handler, directory=str(REPO))
     with ThreadingHTTPServer(('127.0.0.1', port), handler) as server:
         print(f'http://127.0.0.1:{port}', flush=True)
         server.serve_forever()

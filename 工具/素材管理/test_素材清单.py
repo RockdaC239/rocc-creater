@@ -6,7 +6,7 @@ import sys
 import tempfile
 import unittest
 
-TOOL = Path(__file__).with_name('纪实素材.py')
+TOOL = Path(__file__).with_name('素材清单.py')
 
 
 class SourceToolsTest(unittest.TestCase):

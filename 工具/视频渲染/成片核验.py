@@ -7,7 +7,7 @@ import sys
 import tempfile
 
 from PIL import Image, ImageChops, ImageDraw, ImageStat
-from 口播渲染 import timeline, picture_windows, PICTURE_X, PICTURE_Y, PICTURE_SIZE
+from 时间线渲染 import timeline, picture_windows, PICTURE_X, PICTURE_Y, PICTURE_SIZE
 
 
 def probe(path):
@@ -39,7 +39,8 @@ def main():
     folder = Path(tempfile.mkdtemp(prefix='核验-', dir=root))
     grabber = Path.home()/'.cache/rocc-edit/原生抽帧'
     if not grabber.exists():
-        subprocess.run(['swiftc', str(Path(__file__).with_name('原生抽帧.swift')), '-o', str(grabber)], check=True)
+        grabber_source = Path(__file__).resolve().parents[1] / '媒体处理' / '原生抽帧.swift'
+        subprocess.run(['swiftc', str(grabber_source), '-o', str(grabber)], check=True)
     samples, elapsed = [], 0
     for i, clip in enumerate(plan['clips']):
         offset = 0 if i == 0 else min(.1, (clip['end']-clip['start'])/2)

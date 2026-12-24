@@ -123,14 +123,14 @@ h1{font-size:29px;font-weight:640;letter-spacing:-.035em;margin:0 0 8px}
 <section class="stage" aria-label="正片预览">
 
 <div class="stage-center"><div class="frame-wrap"><div class="frame" id="frame">
-<div class="frame-placeholder">请替换为自己的截图</div><img class="frame-image" id="frame-image" src="assets/source-frame.jpg" alt="《使用AI的三个阶段》真人原片" onerror="this.classList.add('missing-asset')" onload="this.classList.remove('missing-asset')">
+<div class="frame-placeholder">请替换为自己的截图</div><img class="frame-image" id="frame-image" src="工具/视频组件预览/assets/source-frame.jpg" alt="《使用AI的三个阶段》真人原片" onerror="this.classList.add('missing-asset')" onload="this.classList.remove('missing-asset')">
 <div class="guide-overlay" id="safe" aria-label="中心最佳观看区域">
 <div class="safe-zone"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i></div>
 </div>
 <div class="picture-region" id="picture" aria-label="局部配图最大区域"><div class="picture-region-label">局部配图 · 920 × 920</div><div class="region-message" id="picture-message">配图区域<br>图片完整居中</div><div class="picture-ratio" id="picture-ratio" hidden></div></div>
 <div class="full-picture" id="fullPicture" aria-label="全屏插图区域" hidden><div class="full-picture-content">全屏插图区域<small>1080 × 1920 · 9:16</small><small>替换正片画面</small></div></div>
-<img class="real-layer real-text" id="caption" src="assets/caption.png" alt="实际剪辑字幕" onerror="this.classList.add('missing-asset')" onload="this.classList.remove('missing-asset')">
-<img class="real-layer real-text" id="location" src="assets/location.png" alt="实际地点标识" onerror="this.classList.add('missing-asset')" onload="this.classList.remove('missing-asset')">
+<img class="real-layer real-text" id="caption" src="工具/视频组件预览/assets/caption.png" alt="实际剪辑字幕" onerror="this.classList.add('missing-asset')" onload="this.classList.remove('missing-asset')">
+<img class="real-layer real-text" id="location" src="工具/视频组件预览/assets/location.png" alt="实际地点标识" onerror="this.classList.add('missing-asset')" onload="this.classList.remove('missing-asset')">
 </div></div></div>
 <div class="stage-bottom"><span><strong>1080 × 1920</strong> px</span><span>9:16</span></div>
 </section>
@@ -270,8 +270,8 @@ document.getElementById('detail-toggle').onclick=()=>setInspectorExpanded(docume
 document.getElementById('toggle-all').onclick=()=>{const show=!Object.values(layers).some(l=>l.visible);Object.values(layers).forEach(l=>l.visible=show);if(show)layers.fullPicture.visible=false;render()};
 document.getElementById('reset').onclick=()=>{
   layers=structuredClone(defaults);selected='picture';pictureAspect='region';setInspectorExpanded(false);Object.assign(layerBounds,structuredClone(presetBounds));
-  if(imageUrl){URL.revokeObjectURL(imageUrl);imageUrl=null;document.getElementById('frame-image').src='assets/source-frame.jpg';imageInput.value=''}
-  for(const [id,url] of urls){URL.revokeObjectURL(url);document.getElementById(id).src='assets/'+id+'.png'}urls.clear();render();
+  if(imageUrl){URL.revokeObjectURL(imageUrl);imageUrl=null;document.getElementById('frame-image').src='工具/视频组件预览/assets/source-frame.jpg';imageInput.value=''}
+  for(const [id,url] of urls){URL.revokeObjectURL(url);document.getElementById(id).src='工具/视频组件预览/assets/'+id+'.png'}urls.clear();render();
 };
 document.getElementById('upload').onclick=()=>imageInput.click();
 imageInput.addEventListener('change',()=>{const file=imageInput.files[0];if(!file)return;if(imageUrl)URL.revokeObjectURL(imageUrl);imageUrl=URL.createObjectURL(file);document.getElementById('frame-image').src=imageUrl});
