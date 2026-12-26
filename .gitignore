@@ -15,6 +15,10 @@ cookies*.txt
 !/内容项目/.gitkeep
 /灵感选题/*
 !/灵感选题/.gitkeep
+!/灵感选题/README.md
+!/灵感选题/商业型IP选题规范.md
+!/灵感选题/叙事型IP选题规范.md
+!/灵感选题/创意型IP选题规范.md
 /历史归档/*
 !/历史归档/.gitkeep
 
